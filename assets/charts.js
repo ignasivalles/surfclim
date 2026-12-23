@@ -10,6 +10,7 @@
 //   bands:  [{ x: [], lo: [], hi: [], fill }],
 //   lines:  [{ x: [], y: [], color, width, dash, opacity }],   // null breaks the line
 //   points: [{ x, y, color, r, stroke, sw }],
+//   labels: [{ x, y, text, color, anchor, dx, dy, bold }],
 //   tip: (point) => [Node...],      // tooltip content for the nearest point
 // }
 (function () {
@@ -151,6 +152,15 @@
     }
     plot.appendChild(dots);
     svg.append(plot, axis);
+    for (const lb of sp.labels || []) {
+      if (!inX(lb.x)) continue;
+      const tx = s('text', {
+        x: X(lb.x) + (lb.dx || 0), y: Y(lb.y) + (lb.dy || 0), class: 'lbl',
+        'text-anchor': lb.anchor || 'middle', fill: lb.color || 'currentColor', 'font-weight': lb.bold ? 700 : 400,
+      });
+      tx.textContent = lb.text;
+      svg.appendChild(tx);
+    }
 
     const hl = s('circle', { class: 'hl', r: 6, visibility: 'hidden' });
     svg.appendChild(hl);

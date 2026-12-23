@@ -11,8 +11,6 @@ import pathlib, json
 import numpy as np
 import xarray as xr
 import pandas as pd
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 
 STORY_DIR = pathlib.Path(__file__).parent
 ROOT      = STORY_DIR.parent.parent
@@ -150,128 +148,26 @@ obs = df.groupby("day").agg(
 ).reset_index()
 print(f"  {len(obs)} observation days")
 
-# ── 5. Plotly chart ───────────────────────────────────────────────────────────
-print("Building Plotly chart…")
-
-LAYOUT = dict(
-    font=dict(family="Open Sans, sans-serif", size=11, color="#2c3e50"),
-    paper_bgcolor="white", plot_bgcolor="white",
-    margin=dict(l=58, r=46, t=40, b=16),
-    hovermode="x",
-)
-
-fig = make_subplots(
-    rows=3, cols=1,
-    shared_xaxes=True,
-    row_heights=[0.32, 0.34, 0.34],
-    vertical_spacing=0.07,
-    subplot_titles=[
-        "Wind speed & easterly component  (ERA5 · 6-hourly · Asturias/Cantabria box)",
-        "Coastal Upwelling Index — offshore minus coastal SST  (CMEMS, °C)",
-        "Surf sensor temperatures — surfclim in-situ  (session minimum)",
-    ],
-)
-
-# Upwelling episode shading on all panels
-fig.add_vrect(x0=UPWELL_START, x1=UPWELL_END,
-              fillcolor="rgba(0,180,150,0.07)", line_width=0, row="all", col=1)
-
-# ── Panel 1: wind ──
-fig.add_trace(go.Scatter(
-    x=wt, y=spd, name="Wind speed",
-    fill="tozeroy", fillcolor="rgba(170,175,205,0.20)",
-    line=dict(color="rgba(110,115,150,0.45)", width=1),
-    hovertemplate="%{x|%d %b %H:00}<br>Speed %{y:.1f} m/s<extra></extra>",
-), row=1, col=1)
-
-fig.add_trace(go.Scatter(
-    x=wt, y=easterly, name="Easterly (upwelling-favourable)",
-    fill="tozeroy", fillcolor="rgba(215,85,20,0.30)",
-    line=dict(color="rgba(200,70,10,0.55)", width=1),
-    hovertemplate="%{x|%d %b %H:00}<br>Easterly %{y:.1f} m/s<extra></extra>",
-), row=1, col=1)
-
-# ── Panel 2: Coastal Upwelling Index ──
-fig.add_trace(go.Scatter(
-    x=sst_t, y=cui_v, name="Coastal Upwelling Index (CMEMS)",
-    line=dict(color="#0096c7", width=2.5),
-    fill="tozeroy", fillcolor="rgba(0,150,199,0.12)",
-    hovertemplate="%{x|%d %b}<br>CUI %{y:.2f} °C<extra></extra>",
-), row=2, col=1)
-
-# Reference zero line (no upwelling)
-fig.add_hline(y=0, line_dash="dot", line_color="rgba(0,0,0,0.2)", line_width=1, row=2, col=1)
-
-# Annotate the CUI peak near Aug 13
-cui_peak_t = sst_t[np.argmax(cui_v)]
-cui_peak_v = float(np.max(cui_v))
-sst_aug13  = float(coast_sst.sel(time="2025-08-13", method="nearest").values)
-fig.add_annotation(
-    x=cui_peak_t, y=cui_peak_v,
-    text=f"<b>CUI peak: +{cui_peak_v:.1f} °C</b><br>coastal at {sst_aug13:.1f} °C",
-    showarrow=True, arrowhead=2, arrowwidth=1.5, arrowcolor="#0096c7",
-    ax=-90, ay=-36,
-    font=dict(size=11, color="#0096c7", family="Open Sans, sans-serif"),
-    row=2, col=1,
-)
-
-# ── Panel 3: surf observations ──
-fig.add_trace(go.Scatter(
-    x=obs.day, y=obs.t_min, name="Surf sensor (in-situ)",
-    mode="markers+lines",
-    marker=dict(
-        color=obs.t_min, colorscale="RdBu_r", cmin=17, cmax=23,
-        size=11, opacity=0.92,
-        line=dict(color="white", width=0.8),
-        colorbar=dict(title="°C", thickness=10, len=0.28, x=1.02, y=0.08, tickfont=dict(size=10)),
-    ),
-    line=dict(color="rgba(140,140,145,0.3)", width=1.5),
-    customdata=obs.n,
-    hovertemplate="%{x|%d %b}<br>Min %{y:.1f} °C · %{customdata} obs<extra></extra>",
-), row=3, col=1)
-
-# Annotate the minimum
-min_r = obs.loc[obs.t_min.idxmin()]
-fig.add_annotation(
-    x=min_r.day, y=min_r.t_min,
-    text=f"<b>Sensor: {min_r.t_min:.1f} °C</b><br>CUI peak: +{cui_peak_v:.1f} °C",
-    showarrow=True, arrowhead=2, arrowwidth=1.5, arrowcolor="#c0392b",
-    ax=55, ay=-44,
-    font=dict(size=11, color="#c0392b", family="Open Sans, sans-serif"),
-    row=3, col=1,
-)
-fig.add_vline(x=MIN_DATE, line_dash="dash", line_color="rgba(192,57,43,0.4)", line_width=1.5)
-
-fig.update_layout(
-    **LAYOUT,
-    height=660,
-    legend=dict(orientation="h", x=0, y=-0.05, bgcolor="rgba(0,0,0,0)", font=dict(size=10)),
-)
-
-for i in range(1, 4):
-    fig.update_xaxes(
-        showgrid=True, gridcolor="rgba(0,0,0,0.06)",
-        zeroline=False, linecolor="rgba(0,0,0,0.1)",
-        tickformat="%d %b",
-        showspikes=True, spikemode="across", spikesnap="cursor",
-        spikecolor="rgba(44,62,80,0.22)", spikethickness=1, spikedash="solid",
-        row=i, col=1,
-    )
-    fig.update_yaxes(
-        showgrid=True, gridcolor="rgba(0,0,0,0.06)",
-        zeroline=False, linecolor="rgba(0,0,0,0.1)",
-        row=i, col=1,
-    )
-
-fig.update_yaxes(title_text="m/s",  row=1, col=1)
-fig.update_yaxes(title_text="CUI (°C)", row=2, col=1)
-fig.update_yaxes(title_text="°C",   row=3, col=1)
-
-plotly_div = fig.to_html(
-    include_plotlyjs=False, full_html=False,
-    config={"displayModeBar": "hover", "scrollZoom": False},
-    div_id="story-chart",
-)
+# ── 5. Chart data (drawn in SVG by story_chart.js + ../../assets/charts.js) ──
+print("Writing chart data…")
+chart_data = {
+    "wind": {
+        "t": [t.strftime("%Y-%m-%dT%H:%M") for t in wt],
+        "speed": [round(float(x), 2) for x in spd],
+        "east": [round(float(x), 2) for x in easterly],
+    },
+    "cui": {"t": [t.strftime("%Y-%m-%d") for t in sst_t], "v": [round(float(x), 3) for x in cui_v]},
+    "obs": {
+        "t": [t.strftime("%Y-%m-%d") for t in obs.day],
+        "min": [round(float(x), 2) for x in obs.t_min],
+        "n": [int(x) for x in obs.n],
+    },
+    "upwelling": [UPWELL_START.strftime("%Y-%m-%d"), UPWELL_END.strftime("%Y-%m-%d")],
+    "min_date": MIN_DATE.strftime("%Y-%m-%d"),
+    # satellite coastal SST on the day of the sensor minimum
+    "coastal_sst_on_min_date": round(float(coast_sst.sel(time=MIN_DATE, method="nearest").values), 1),
+}
+(STORY_DIR / "chart_data.json").write_text(json.dumps(chart_data, separators=(",", ":")))
 
 # ── 6. HTML ───────────────────────────────────────────────────────────────────
 print("Assembling HTML…")
@@ -286,7 +182,8 @@ html = f"""<!DOCTYPE html>
 <link rel="stylesheet" href="../../style.css"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-velocity@2.1.0/dist/leaflet-velocity.min.css"/>
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="../../assets/charts.js" defer></script>
+<script src="story_chart.js" defer></script>
 <style>
 /* ── Story-specific overrides ── */
 .story-hero {{
@@ -375,10 +272,13 @@ p.chart-intro {{
   font-size: 15px; color: #6b7280; margin-bottom: 28px; max-width: none; line-height: 1.75;
 }}
 #story-chart-wrap {{
-  border-radius: 12px; overflow: hidden;
+  border-radius: 12px;
   box-shadow: 0 2px 18px rgba(0,0,0,0.08);
   border: 1px solid rgba(0,0,0,0.06); background: white;
+  padding: 18px 20px 12px;
 }}
+#story-chart .chart {{ min-height: 0; }}
+@media (max-width: 600px) {{ #story-chart-wrap {{ padding: 14px 10px 8px; }} }}
 .chart-note {{
   margin-top: 12px; font-size: 12px; color: #9aa0a6; font-style: italic;
 }}
@@ -464,7 +364,12 @@ p.chart-intro {{
     <h2>Wind, upwelling index, and what the sensor measured</h2>
     <p class="chart-intro">Top panel: ERA5 wind speed and easterly component over the coastal box. Middle panel: Coastal Upwelling Index &mdash; defined here as offshore SST (Bay of Biscay, 44.5&ndash;46.5&deg;N) minus coastal SST (Asturias strip, 43.0&ndash;43.7&deg;N) from CMEMS L4 satellite. The index crosses zero around 7 August and stays positive through the rest of the month, consistent with coastal cooling from upwelling. Bottom panel: daily minimum temperature from the surfclim sensor, which reached <strong>17.4&thinsp;&deg;C</strong> on 13 August. The green band marks the core upwelling episode.</p>
     <div id="story-chart-wrap">
-      {plotly_div}
+      <div id="story-chart" aria-label="Wind, Coastal Upwelling Index and surf sensor temperature, 18 July to 23 August 2025"></div>
+      <script>
+        addEventListener('DOMContentLoaded', () => fetch('chart_data.json')
+          .then((r) => r.json())
+          .then((d) => storyChart(document.getElementById('story-chart'), d, 'en')));
+      </script>
     </div>
     <p class="chart-note">Wind: ERA5 reanalysis, coastal box lon&nbsp;[&minus;7&thinsp;to&thinsp;&minus;4&deg;], lat&nbsp;[43&ndash;44&deg;N]. CUI = offshore SST (44.5&ndash;46.5&deg;N) minus coastal SST (43.0&ndash;43.7&deg;N), CMEMS IFREMER L4; positive = coastal cooling. Observations: surfclim EnvLogger sensors, daily minimum.</p>
   </div>
