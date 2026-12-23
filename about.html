@@ -37,9 +37,18 @@
             identifies the immersion period, filtering out the moments when the board is out
             of the water and the sensor is exposed to air.</p>
 
-            <p>The observations are compared against a historical baseline: daily temperature records
-            from Sardinero beach, Santander, spanning 1970–1978. This lets us compute anomalies
-            and track how today's ocean compares to real observations from the past.</p>
+            <p>The observations are compared against a historical baseline: bucket temperature records
+            from El Sardinero and La Magdalena, Santander, spanning 1970–1978. Each reading is set
+            against the median of those years for the same time of year (all measurements within
+            ±15 days of that date), which gives its anomaly: how today's ocean compares to real
+            observations from the past.</p>
+
+            <p>The marine-heatwave threshold comes from the satellite record of 1991–2020 (CMEMS,
+            daily mean over the coast between 5°W and 3°W): a reading above its 90th percentile
+            for that time of year reaches heatwave level, following
+            <a href="https://doi.org/10.1016/j.pocean.2015.12.014" target="_blank" rel="noopener">Hobday et al. (2016)</a>.
+            A heatwave proper needs at least five days in a row above it, which occasional surf
+            sessions cannot show on their own.</p>
 
             <p>surfclim is an evolution of <a href="https://pom-cost.github.io" target="_blank" rel="noopener">Poniendo Ojos al Mar</a>,
             a citizen-science initiative based in Santander as part of <a href="https://thinkinazul.cantabria.es/" target=""_blank" rel="noopener">ThinkinAzul</a>. Data is updated automatically

@@ -4,16 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>surfclim — Cantabrian Sea Surface Temperature</title>
+    <meta name="description" content="Seawater temperature measured while surfing on the Cantabrian coast, compared with the 1970–78 record at Santander.">
 
-    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-
-    <!-- Leaflet -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-
-    <!-- PapaParse (CSV) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" crossorigin=""></script>
-
     <link rel="stylesheet" href="style.css"/>
 </head>
 
@@ -21,10 +17,13 @@
 <div class="app">
 
     <!-- ══ TOP BAR ══ -->
-    <header class="top-bar">
+    <header class="top-bar" id="top">
         <div class="top-bar-inner">
-            <span class="brand">surfclim</span>
-            <nav class="pill-nav" id="main-nav" role="navigation" aria-label="Sections">
+            <a class="brand" href="index.html">surfclim</a>
+            <nav class="pill-nav" id="main-nav" aria-label="Sections">
+                <a class="nav-pill in-page" href="#map-section">Map</a>
+                <a class="nav-pill in-page" href="#timeseries">Time series</a>
+                <a class="nav-pill in-page" href="#climatology">Seasonal view</a>
                 <a class="nav-pill" href="stories.html">Stories</a>
                 <a class="nav-pill" href="about.html">About</a>
             </nav>
@@ -33,103 +32,85 @@
 
     <!-- ══ TITLE ══ -->
     <section class="title-section">
-        <h1 class="page-title">How Warm is Your Wave Getting?</h1>
+        <h1 class="page-title">How warm is your wave getting?</h1>
         <p class="page-subtitle">
-            Seawater temperature monitoring along the Cantabrian coast, sampled while surfing.
-            Data compared against the historical record at Sardinero beach, Santander (1970–1978).
+            Seawater temperature measured while surfing along the Cantabrian coast,
+            compared with the 1970–78 record at El Sardinero and La Magdalena, Santander.
         </p>
     </section>
 
-    <!-- ══ STAT CARDS ══ -->
-    <section class="cards-section" aria-label="Summary statistics">
-        <div class="cards-row">
-
-            <div class="stat-card">
-                <div class="card-label">Latest Reading</div>
-                <div class="card-value" id="card1-value">—</div>
-                <div class="card-sub"   id="card1-sub">—</div>
-                <div class="card-date"  id="card1-date"></div>
-            </div>
-
-            <div class="stat-card">
-                <div class="card-label">Monthly Average</div>
-                <div class="card-value" id="card2-value">—</div>
-                <div class="card-sub"   id="card2-sub">—</div>
-                <div class="card-date"  id="card2-date"></div>
-            </div>
-
-            <div class="stat-card">
-                <div class="card-label">Annual Average</div>
-                <div class="card-value" id="card3-value">—</div>
-                <div class="card-sub"   id="card3-sub">—</div>
-                <div class="card-date"  id="card3-date"></div>
-            </div>
-
-            <div class="stat-card" id="card-mhw">
-                <div class="card-label">Marine Heat Wave</div>
-                <div class="card-value" id="card-mhw-value">—</div>
-                <div class="card-sub"   id="card-mhw-sub">—</div>
-                <div class="card-date"  id="card-mhw-date"></div>
-            </div>
-
-        </div>
-    </section>
+    <!-- ══ NOW ══ -->
+    <section class="now" id="now" aria-label="Latest values"></section>
 
     <!-- ══ MAP ══ -->
     <section class="chart-section" id="map-section">
         <div class="chart-header">
-            <h2 class="chart-title">Observation Map</h2>
+            <h2 class="chart-title">Observation map</h2>
             <p class="chart-desc">
-                All recorded measurements coloured by temperature anomaly vs the 1970–78 reference.
-                Use the month filter to explore seasonality.
+                Every measurement, coloured by how much warmer or colder it was than the
+                1970–78 median for the same time of year. Tap a point for details.
             </p>
         </div>
         <div class="map-wrapper">
-            <div id="map"></div>
+            <div id="map" role="region" aria-label="Map of observations"></div>
         </div>
     </section>
 
     <!-- ══ TIME SERIES ══ -->
     <section class="chart-section" id="timeseries">
-        <div class="chart-header">
-            <h2 class="chart-title">Time Series</h2>
-            <p class="chart-desc">
-                Temperature observations over time, with a smoothed trend per year.
-            </p>
+        <div class="chart-header with-tabs">
+            <div>
+                <h2 class="chart-title">Time series</h2>
+                <p class="chart-desc">
+                    Each reading with the smoothed trend. The grey band is the usual range in
+                    1970–78 for that time of year (10th–90th percentile); the dotted line is the
+                    marine-heatwave threshold of 1991–2020.
+                </p>
+            </div>
+            <div class="tabs" id="tsTabs" role="group" aria-label="Period">
+                <button data-months="6">6 months</button>
+                <button data-months="12" class="on">12 months</button>
+                <button data-months="0">All</button>
+            </div>
         </div>
-        <div class="iframe-wrapper">
-            <iframe id="iframe-timeseries" src="plots/timeseries_plot.html"
-                    title="Time series of sea surface temperature"
-                    loading="lazy" allowfullscreen></iframe>
+        <div class="chart-legend" id="tsLegend">
+            <span><i class="dot-scale"></i>anomaly −3 to +3 °C</span>
+            <span><i class="line" style="border-color:#6f4aa3"></i>trend</span>
+            <span><i class="band"></i>1970–78 P10–P90</span>
+            <span><i class="line dotted" style="border-color:var(--heat)"></i>heatwave threshold</span>
         </div>
+        <div class="chart" id="chartTs"></div>
     </section>
 
     <!-- ══ CLIMATOLOGY ══ -->
     <section class="chart-section" id="climatology">
         <div class="chart-header">
-            <h2 class="chart-title">Climatological View</h2>
+            <h2 class="chart-title">Seasonal view</h2>
             <p class="chart-desc">
-                Observations against the 1970–1978 seasonal cycle: IQR band (light blue),
-                median (blue), year trend (coloured curve), points coloured by anomaly.
+                All years on one calendar, against the 1970–78 seasonal cycle and the
+                1991–2020 satellite record. Above the dotted line a reading is in marine-heatwave
+                territory (Hobday et al. 2016). Tap a year to hide it.
             </p>
         </div>
-        <div class="iframe-wrapper">
-            <iframe id="iframe-climatology" src="plots/climatology_plot.html"
-                    title="Climatological view of sea surface temperature"
-                    loading="lazy" allowfullscreen></iframe>
-        </div>
+        <div class="chart-legend" id="climLegend"></div>
+        <div class="chart" id="chartClim"></div>
     </section>
 
     <!-- ══ FOOTER ══ -->
     <footer class="site-footer">
+        <p class="footer-copy" id="updated"></p>
         <p class="footer-copy">
-            2025 surfclim &middot;
-            powered by <a href="https://github.com/ignasivalles" target="_blank" rel="noopener">@ignasivalles</a>
+            surfclim &middot; data from <a href="https://pom-cost.github.io" target="_blank" rel="noopener">Poniendo Ojos al Mar</a>
+            &middot; powered by <a href="https://github.com/ignasivalles" target="_blank" rel="noopener">@ignasivalles</a>
         </p>
     </footer>
 
 </div><!-- /app -->
 
+<div class="tooltip" id="tooltip" hidden></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="assets/charts.js"></script>
 <script src="assets/main.js"></script>
 </body>
 </html>

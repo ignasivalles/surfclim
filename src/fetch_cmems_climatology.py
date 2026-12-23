@@ -17,13 +17,20 @@ Method:
     - Fallback : OSTIA (METOFFICE-GLO-SST-L4-REP-OBS-SST)
     - Bbox     : lon [-5°W, -3°W], lat [43.2°N, 43.9°N]
     - Period   : 1991-01-01 to 2020-12-31  (WMO 30-year standard)
-    - Statistic: spatial mean per day → per-month p90 and median across all years
+    - Statistic: spatial mean per day → per-month p90 and median across all years;
+                 also per day of the year ("daily": ±15-day window, 15-day running mean,
+                 the same method as the 1970–78 climatology in climatology.py), which
+                 build_web_data.py prefers over the monthly values
 """
 
+import sys
 import json
 import pathlib
 import numpy as np
 import copernicusmarine
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from climatology import day365, window_percentiles
 
 ROOT = pathlib.Path(__file__).parent.parent
 OUT  = ROOT / 'data' / 'cmems_climatology.json'
@@ -108,12 +115,24 @@ def main():
         }
         print(f"median={median_val:.2f}°C  p90={p90_val:.2f}°C  Δ={delta_val:.2f}°C  n={len(daily_mean)}")
 
+    # Daily thresholds: percentiles within ±15 days of each day of the year
+    print("\nComputing daily climatology (±15-day window)...")
+    area_mean = sst.mean(dim=['latitude', 'longitude'])
+    vals = area_mean.values
+    ok = ~np.isnan(vals)
+    daily = window_percentiles(day365(area_mean.time.values[ok]), vals[ok], percentiles=(50, 90))
+    result['daily'] = {
+        'median': [round(float(v), 3) for v in daily['p50']],
+        'p90':    [round(float(v), 3) for v in daily['p90']],
+    }
+
     result['_meta'] = {
         'dataset_id': used_dataset,
         'variable':   'analysed_sst',
         'bbox':       {'lon': [LON_MIN, LON_MAX], 'lat': [LAT_MIN, LAT_MAX]},
         'period':     f"{YEAR_START}–{YEAR_END}",
-        'method':     'spatial mean per day → per-month p90 / median across all years',
+        'method':     'spatial mean per day → per-month p90 / median across all years; '
+                      'daily: ±15-day window percentiles, 15-day running mean',
         'reference':  'Hobday et al. 2016, Prog. Oceanogr.',
     }
 
@@ -121,7 +140,7 @@ def main():
     with open(OUT, 'w') as f:
         json.dump(result, f, indent=2)
 
-    print(f"\n✓ Saved {len(result)-1} months → {OUT}")
+    print(f"\n✓ Saved 12 months + 365 days → {OUT}")
     print("\nSummary:")
     print(f"{'Month':<6} {'Median':>8} {'p90':>8} {'Δ':>6} {'n':>6}")
     print("-" * 40)

@@ -1,6 +1,6 @@
 """
-process_all.py — Fetch pom-cost raw files, process into individual_data.csv,
-                 then regenerate the dashboard plots.
+process_all.py — Process the pom-cost raw files into individual_data.csv,
+                 then rebuild data/web/surfclim.json for the dashboard.
 
 Run from the repo root:
     python src/process_all.py --raw-dir /path/to/pom-cost/data/raw
@@ -11,14 +11,14 @@ In GitHub Actions the workflow clones pom-cost first, then calls:
 What it does:
     1. Reads every CSV in the given raw directory (EnvLogger format)
     2. Applies the minimum-variance algorithm to extract water temperature
-    3. Computes fractional_time, climatology_temp, Temperature_Anomaly
+    3. Computes fractional_time, climatology_temp (1970–78 daily median, see
+       climatology.py) and Temperature_Anomaly
     4. Saves results to data/individual_data.csv
-    5. Regenerates plots/timeseries_plot.html and plots/climatology_plot.html
+    5. Rebuilds data/web/surfclim.json (build_web_data.py), which the page draws in SVG
 """
 
 import sys
 import glob
-import json
 import pathlib
 import argparse
 
@@ -28,22 +28,12 @@ import pandas as pd
 # Make sure src/ modules are importable
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from data_functions import get_data_from_temp_sensors
+from climatology import load_historical, daily_climatology, reference
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 ROOT     = pathlib.Path(__file__).parent.parent
 DATA_XLS = ROOT / 'data' / 'muestreoCubo1970_78.xlsx'
 OUT_CSV  = ROOT / 'data' / 'individual_data.csv'
-
-
-def load_climatology():
-    """Monthly median temperatures from the Sardinero 1970–1978 reference."""
-    df = pd.read_excel(DATA_XLS)
-    df = df.rename(columns={
-        'año': 'year', 'mes': 'month', 'dia': 'day', 'temperatura agua': 'temperatura'
-    })
-    clim = df.groupby('month')['temperatura'].median().reset_index()
-    clim['fractional_time'] = clim['month'] - 1  # 0 = Jan, 11 = Dec
-    return clim
 
 
 def process_raw_files(raw_dir):
@@ -83,13 +73,9 @@ def process_raw_files(raw_dir):
         (all_data['Date'].dt.day - 1) / all_data['Date'].dt.days_in_month
     )
 
-    # Interpolate climatology and compute anomaly
-    clim = load_climatology()
-    all_data['climatology_temp'] = np.interp(
-        all_data['fractional_time'],
-        clim['fractional_time'].values,
-        clim['temperatura'].values
-    )
+    # Anomaly against the 1970–78 daily median for the same day of the year
+    clim = daily_climatology(load_historical(DATA_XLS))
+    all_data['climatology_temp'] = reference(all_data['Date'], clim).round(3)
     all_data['Temperature_Anomaly'] = (
         all_data['Temperature'] - all_data['climatology_temp']
     ).round(3)
@@ -125,61 +111,8 @@ def process_raw_files(raw_dir):
     return filtered[cols].sort_values('Date').reset_index(drop=True)
 
 
-# ── MHW thresholds (Hobday 2016) ──────────────────────────────────────────────
-# Primary: CMEMS ESA SST CCI 1991-2020 (data/cmems_climatology.json)
-# Fallback: 1970-78 Sardinero/Magdalena baseline (if JSON not found)
-_CMEMS_JSON = ROOT / 'data' / 'cmems_climatology.json'
-if _CMEMS_JSON.exists():
-    _cmems_raw = json.loads(_CMEMS_JSON.read_text())
-    _MHW_P90   = {int(m): _cmems_raw[m]['p90']   for m in _cmems_raw if m != '_meta'}
-    _MHW_DELTA = {int(m): _cmems_raw[m]['delta']  for m in _cmems_raw if m != '_meta'}
-    _MHW_SOURCE = _cmems_raw.get('_meta', {}).get('period', '1991-2020')
-else:
-    print("WARNING: cmems_climatology.json not found — falling back to 1970-78 thresholds")
-    _MHW_P90 = {
-        1: 12.31, 2: 12.14, 3: 13.00, 4: 13.50, 5: 15.50, 6: 17.10,
-        7: 19.90, 8: 20.80, 9: 20.00, 10: 18.00, 11: 15.80, 12: 13.99,
-    }
-    _MHW_DELTA = {
-        1: 1.41, 2: 1.14, 3: 1.60, 4: 1.05, 5: 1.70, 6: 1.10,
-        7: 1.95, 8: 1.40, 9: 1.75, 10: 2.00, 11: 2.10, 12: 1.99,
-    }
-    _MHW_SOURCE = '1970-78'
-
-
-def _mhw_category(temp, month):
-    p90, delta = _MHW_P90[month], _MHW_DELTA[month]
-    if temp >= p90 + 3 * delta: return 'Extreme'
-    if temp >= p90 + 2 * delta: return 'Severe'
-    if temp >= p90 +     delta: return 'Strong'
-    if temp >= p90:              return 'Moderate'
-    return 'None'
-
-
-def compute_mhw_status(df):
-    """Return a dict with current MHW status based on the latest observation."""
-    df = df.copy()
-    df['Date'] = pd.to_datetime(df['Date'])
-    latest = df.sort_values('Date').iloc[-1]
-    month  = int(latest['Date'].month)
-    temp   = float(latest['Temperature'])
-    p90    = _MHW_P90[month]
-    delta  = _MHW_DELTA[month]
-    cat    = _mhw_category(temp, month)
-    return {
-        'category':        cat,
-        'temperature':     round(temp, 2),
-        'p90':             p90,
-        'delta':           delta,
-        'anomaly_vs_p90':  round(temp - p90, 2),
-        'date':            str(latest['Date'].date()),
-        'month':           month,
-        'threshold_source': _MHW_SOURCE,
-    }
-
-
 def main():
-    parser = argparse.ArgumentParser(description='Process EnvLogger raw files and regenerate surfclim plots')
+    parser = argparse.ArgumentParser(description='Process EnvLogger raw files and rebuild the surfclim web data')
     parser.add_argument(
         '--raw-dir', type=pathlib.Path,
         required=True,
@@ -201,18 +134,10 @@ def main():
     print(f"  Date range : {all_data['Date'].min().date()} → {all_data['Date'].max().date()}")
     print(f"  Temp range : {all_data['Temperature'].min():.1f} – {all_data['Temperature'].max():.1f} °C")
 
-    # Step 2: MHW status JSON
-    mhw = compute_mhw_status(all_data)
-    mhw_json = ROOT / 'data' / 'mhw_status.json'
-    with open(mhw_json, 'w') as f:
-        json.dump(mhw, f, indent=2)
-    print(f"\n✓ MHW status: {mhw['category']} ({mhw['temperature']} °C, p90={mhw['p90']} °C) → {mhw_json}")
-
-    # Step 3: regenerate plots
-    print("\nGenerating plots...")
-    from generate_plots import main as generate_plots
-    generate_plots()
-    print("✓ Plots regenerated.")
+    # Step 2: web data (summary, map, charts, heatwave thresholds)
+    print("\nBuilding web data...")
+    from build_web_data import main as build_web_data
+    build_web_data()
 
 
 if __name__ == '__main__':

@@ -7,7 +7,5 @@ dependencies:
   - pandas
   - numpy
   - scipy
-  - holoviews
-  - bokeh
   - openpyxl
   - pip
